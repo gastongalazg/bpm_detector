@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BPM Detector</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131c;
+    --border: #1e1e2e;
+    --accent: #7c6aff;
+    --accent2: #ff6a9e;
+    --text: #e8e8f0;
+    --muted: #5a5a72;
+    --pulse-color: #7c6aff;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+
+  h1 span {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 300;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 32px;
+    width: 100%;
+    max-width: 600px;
+    margin-bottom: 20px;
+  }
+
+  /* Drop Zone */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(124, 106, 255, 0.05);
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .drop-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .drop-label {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .drop-hint {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .file-name {
+    margin-top: 16px;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* BPM Display */
+  .bpm-display {
+    text-align: center;
+    padding: 8px 0 16px;
+  }
+
+  .bpm-number {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(5rem, 18vw, 8rem);
+    font-weight: 700;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    transition: all 0.3s ease;
+  }
+
+  .bpm-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  .bpm-genre {
+    margin-top: 16px;
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 20px;
+    background: rgba(124, 106, 255, 0.1);
+    border: 1px solid rgba(124, 106, 255, 0.3);
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  /* Pulse animation */
+  .pulse-ring {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 24px 0;
+  }
+
+  .pulse-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    position: relative;
+  }
+
+  .pulse-dot.beating {
+    animation: beat var(--beat-duration, 0.5s) ease-in-out infinite;
+  }
+
+  .pulse-dot::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    opacity: 0;
+  }
+
+  .pulse-dot.beating::before {
+    animation: ripple var(--beat-duration, 0.5s) ease-out infinite;
+  }
+
+  @keyframes beat {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.3); background: var(--accent2); }
+  }
+
+  @keyframes ripple {
+    0% { transform: scale(0.8); opacity: 0.8; }
+    100% { transform: scale(2.4); opacity: 0; }
+  }
+
+  /* Progress */
+  .progress-wrap {
+    margin-top: 24px;
+  }
+
+  .progress-bar-bg {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.2s ease;
+  }
+
+  .progress-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+    text-align: center;
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* Analyze button */
+  .btn-analyze {
+    width: 100%;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #9a6aff);
+    color: white;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-top: 20px;
+    letter-spacing: 0.02em;
+  }
+
+  .btn-analyze:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(124, 106, 255, 0.35);
+  }
+
+  .btn-analyze:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .stat-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+  }
+
+  .stat-value {
+    font-family: 'Space Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .stat-key {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  /* Waveform */
+  canvas#waveform {
+    width: 100%;
+    height: 60px;
+    border-radius: 8px;
+    display: block;
+    margin-top: 16px;
+  }
+
+  /* Note card */
+  .note-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    padding: 20px 24px;
+    width: 100%;
+    max-width: 600px;
+    margin-bottom: 20px;
+  }
+
+  .note-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 12px;
+  }
+
+  .note-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .note-item:last-child { border-bottom: none; }
+
+  .note-icon { flex-shrink: 0; font-size: 16px; }
+
+  .note-item strong { color: var(--text); font-weight: 500; }
+
+  /* Hidden */
+  .hidden { display: none !important; }
+
+  /* Responsive */
+  @media (max-width: 480px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .card { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">▶ Fixu Tools</div>
+  <h1>Detecta el <span>tempo</span></h1>
+  <p class="subtitle">Análisis de BPM desde tu archivo de audio</p>
+</header>
+
+<!-- Upload card -->
+<div class="card">
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="audio/*">
+    <span class="drop-icon">🎵</span>
+    <div class="drop-label">Arrastra tu archivo o haz clic aquí</div>
+    <div class="drop-hint">MP3, WAV, OGG, FLAC, AAC · Máx 50 MB</div>
+    <div class="file-name hidden" id="fileName"></div>
+  </div>
+
+  <button class="btn-analyze" id="btnAnalyze" disabled>
+    Analizar tempo
+  </button>
+
+  <div class="progress-wrap hidden" id="progressWrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-label" id="progressLabel">Cargando audio…</div>
+  </div>
+</div>
+
+<!-- Result card -->
+<div class="card hidden" id="resultCard">
+  <div class="bpm-display">
+    <div class="bpm-number" id="bpmNumber">—</div>
+    <div class="bpm-label">Beats por minuto</div>
+    <div class="bpm-genre" id="bpmGenre">—</div>
+  </div>
+
+  <div class="pulse-ring">
+    <div class="pulse-dot" id="pulseDot"></div>
+  </div>
+
+  <canvas id="waveform"></canvas>
+
+  <div class="stats-grid">
+    <div class="stat-box">
+      <div class="stat-value" id="statInterval">—</div>
+      <div class="stat-key">Intervalo (ms)</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value" id="statDuration">—</div>
+      <div class="stat-key">Duración</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value" id="statPeaks">—</div>
+      <div class="stat-key">Peaks detectados</div>
+    </div>
+  </div>
+</div>
+
+<!-- Limitations note -->
+<div class="note-card">
+  <div class="note-title">ℹ️ Fuentes compatibles</div>
+  <div class="note-item">
+    <span class="note-icon">✅</span>
+    <span><strong>Archivo local</strong> — MP3, WAV, OGG, FLAC o AAC subido directamente. Análisis 100% en tu navegador, sin enviar datos.</span>
+  </div>
+  <div class="note-item">
+    <span class="note-icon">⚠️</span>
+    <span><strong>Spotify</strong> — El audio está protegido por DRM. Para ver el BPM, usa la API de Spotify (<code>audio-features</code>) o apps como <a href="https://tunebat.com" target="_blank" style="color:var(--accent)">Tunebat.com</a>.</span>
+  </div>
+  <div class="note-item">
+    <span class="note-icon">⚠️</span>
+    <span><strong>YouTube</strong> — No permite acceso directo al audio. Descarga el audio primero (ej. con <code>yt-dlp</code>) y luego analízalo aquí.</span>
+  </div>
+</div>
+
+<script>
+// ─── BPM Detection Engine ──────────────────────────────────────────────
+
+async function detectBPM(audioBuffer) {
+  const sampleRate = audioBuffer.sampleRate;
+  const data = audioBuffer.getChannelData(0);
+
+  // === Step 1: Low-pass filter (keep kick/bass energy) ===
+  const filtered = lowPassFilter(data, sampleRate, 150);
+
+  // === Step 2: Compute energy envelope ===
+  const windowSize = Math.round(sampleRate * 0.01); // 10ms windows
+  const energy = [];
+  for (let i = 0; i < filtered.length - windowSize; i += windowSize) {
+    let sum = 0;
+    for (let j = 0; j < windowSize; j++) sum += filtered[i + j] ** 2;
+    energy.push(Math.sqrt(sum / windowSize));
+  }
+
+  // === Step 3: Peak picking ===
+  const peaks = pickPeaks(energy, sampleRate, windowSize);
+
+  // === Step 4: Compute inter-onset intervals ===
+  const intervals = [];
+  for (let i = 1; i < peaks.length; i++) {
+    intervals.push((peaks[i] - peaks[i - 1]) * (windowSize / sampleRate));
+  }
+
+  if (intervals.length < 4) return { bpm: 0, confidence: 0, peaks: peaks.length };
+
+  // === Step 5: Tempo estimation via histogram ===
+  const bpm = estimateBPM(intervals);
+  const duration = audioBuffer.duration;
+  const intervalMs = Math.round((60 / bpm) * 1000);
+
+  return { bpm: Math.round(bpm), intervalMs, duration, peaks: peaks.length };
+}
+
+function lowPassFilter(data, sampleRate, cutoff) {
+  const rc = 1.0 / (2 * Math.PI * cutoff);
+  const dt = 1.0 / sampleRate;
+  const alpha = dt / (rc + dt);
+  const out = new Float32Array(data.length);
+  out[0] = data[0];
+  for (let i = 1; i < data.length; i++) {
+    out[i] = out[i - 1] + alpha * (data[i] - out[i - 1]);
+  }
+  return out;
+}
+
+function pickPeaks(energy, sampleRate, windowSize) {
+  const peaks = [];
+  const secPerWindow = windowSize / sampleRate;
+  const minGapWindows = Math.round(0.25 / secPerWindow); // min 250ms between peaks
+
+  // Adaptive threshold: mean + 1 std dev
+  const mean = energy.reduce((a, b) => a + b, 0) / energy.length;
+  const variance = energy.reduce((a, b) => a + (b - mean) ** 2, 0) / energy.length;
+  const std = Math.sqrt(variance);
+  const threshold = mean + std * 0.8;
+
+  let lastPeak = -minGapWindows;
+  for (let i = 1; i < energy.length - 1; i++) {
+    if (energy[i] > threshold && energy[i] > energy[i - 1] && energy[i] > energy[i + 1]) {
+      if (i - lastPeak >= minGapWindows) {
+        peaks.push(i);
+        lastPeak = i;
+      }
+    }
+  }
+  return peaks;
+}
+
+function estimateBPM(intervals) {
+  // Build histogram of BPM candidates
+  const candidates = {};
+  for (const iv of intervals) {
+    const bpm = 60 / iv;
+    // Normalize to 60–200 BPM range
+    let b = bpm;
+    while (b < 60) b *= 2;
+    while (b > 200) b /= 2;
+    const rounded = Math.round(b);
+    candidates[rounded] = (candidates[rounded] || 0) + 1;
+  }
+
+  // Smooth histogram
+  const smoothed = {};
+  for (const [k, v] of Object.entries(candidates)) {
+    const n = parseInt(k);
+    for (let d = -2; d <= 2; d++) {
+      smoothed[n + d] = (smoothed[n + d] || 0) + v * (1 - Math.abs(d) * 0.2);
+    }
+  }
+
+  // Find peak
+  let best = 0, bestBPM = 120;
+  for (const [k, v] of Object.entries(smoothed)) {
+    if (v > best && parseInt(k) >= 60 && parseInt(k) <= 200) {
+      best = v; bestBPM = parseInt(k);
+    }
+  }
+  return bestBPM;
+}
+
+function getGenre(bpm) {
+  if (bpm < 70)  return "Ambient / Slow Ballad";
+  if (bpm < 90)  return "Hip-Hop / R&B";
+  if (bpm < 110) return "Pop / Soul";
+  if (bpm < 125) return "Electro / Dance";
+  if (bpm < 140) return "House / Techno";
+  if (bpm < 160) return "Drum & Bass";
+  if (bpm < 180) return "Hardcore / Punk";
+  return "Extreme Metal / Grindcore";
+}
+
+function formatDuration(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// ─── Draw Waveform ───────────────────────────────────────────────────────
+
+function drawWaveform(canvas, audioBuffer) {
+  const ctx = canvas.getContext('2d');
+  const data = audioBuffer.getChannelData(0);
+  const W = canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  const H = canvas.height = 120;
+  const step = Math.floor(data.length / W);
+
+  ctx.clearRect(0, 0, W, H);
+
+  const gradient = ctx.createLinearGradient(0, 0, W, 0);
+  gradient.addColorStop(0, '#7c6aff');
+  gradient.addColorStop(1, '#ff6a9e');
+  ctx.fillStyle = gradient;
+
+  for (let i = 0; i < W; i++) {
+    let max = 0;
+    for (let j = 0; j < step; j++) {
+      const v = Math.abs(data[i * step + j] || 0);
+      if (v > max) max = v;
+    }
+    const h = max * H;
+    ctx.fillRect(i, (H - h) / 2, 1, h);
+  }
+}
+
+// ─── UI Logic ─────────────────────────────────────────────────────────────
+
+const dropZone   = document.getElementById('dropZone');
+const fileInput  = document.getElementById('fileInput');
+const btnAnalyze = document.getElementById('btnAnalyze');
+const fileName   = document.getElementById('fileName');
+const progressWrap = document.getElementById('progressWrap');
+const progressFill = document.getElementById('progressFill');
+const progressLabel = document.getElementById('progressLabel');
+const resultCard = document.getElementById('resultCard');
+const bpmNumber  = document.getElementById('bpmNumber');
+const bpmGenre   = document.getElementById('bpmGenre');
+const pulseDot   = document.getElementById('pulseDot');
+const statInterval = document.getElementById('statInterval');
+const statDuration = document.getElementById('statDuration');
+const statPeaks    = document.getElementById('statPeaks');
+const waveformCanvas = document.getElementById('waveform');
+
+let selectedFile = null;
+let beatInterval = null;
+
+function setProgress(pct, label) {
+  progressFill.style.width = pct + '%';
+  progressLabel.textContent = label;
+}
+
+fileInput.addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  selectedFile = f;
+  fileName.textContent = f.name;
+  fileName.classList.remove('hidden');
+  btnAnalyze.disabled = false;
+});
+
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('audio/')) {
+    selectedFile = f;
+    fileName.textContent = f.name;
+    fileName.classList.remove('hidden');
+    btnAnalyze.disabled = false;
+  }
+});
+
+btnAnalyze.addEventListener('click', async () => {
+  if (!selectedFile) return;
+
+  // Reset
+  resultCard.classList.add('hidden');
+  progressWrap.classList.remove('hidden');
+  btnAnalyze.disabled = true;
+  setProgress(5, 'Leyendo archivo…');
+
+  try {
+    const arrayBuffer = await selectedFile.arrayBuffer();
+    setProgress(30, 'Decodificando audio…');
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+    setProgress(60, 'Detectando peaks de energía…');
+    await sleep(80);
+
+    const result = await detectBPM(audioBuffer);
+    setProgress(90, 'Calculando tempo…');
+    await sleep(100);
+
+    drawWaveform(waveformCanvas, audioBuffer);
+    setProgress(100, '¡Listo!');
+    await sleep(200);
+
+    // Show results
+    progressWrap.classList.add('hidden');
+    resultCard.classList.remove('hidden');
+    btnAnalyze.disabled = false;
+
+    bpmNumber.textContent = result.bpm || '?';
+    bpmGenre.textContent = result.bpm ? getGenre(result.bpm) : 'No detectado';
+    statInterval.textContent = result.intervalMs ?? '—';
+    statDuration.textContent = result.duration ? formatDuration(result.duration) : '—';
+    statPeaks.textContent = result.peaks ?? '—';
+
+    // Beat pulse animation
+    if (beatInterval) clearInterval(beatInterval);
+    if (result.bpm > 0) {
+      const ms = Math.round((60 / result.bpm) * 1000);
+      pulseDot.style.setProperty('--beat-duration', ms + 'ms');
+      pulseDot.classList.add('beating');
+    }
+
+    await audioCtx.close();
+  } catch (err) {
+    setProgress(0, 'Error: ' + err.message);
+    btnAnalyze.disabled = false;
+    console.error(err);
+  }
+});
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
